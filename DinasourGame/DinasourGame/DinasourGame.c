@@ -1,47 +1,81 @@
 #include <stdio.h>
 #include <tchar.h>
 #include <windows.h>
+#include "resource.h"
 
 #define WINDOW_WIDTH 1224
 #define WINDOW_HEIGHT 1024
-#define GAME_AREA_WIDTH 1024
-#define TEXTBOX_WIDTH 200
+#define GROUND_HEIGH 800
+#define DINASOR_MAX_JUMP_HEIGHT 150
+#define DINASOR_JUMP_TIME 500 // milliseconds
+#define DINASOR_JUMP_STEP  3
+#define GAME_UPDATE_FREQUENCY  33
 
-#define TEXTBOX_BG_COLOR RGB(266, 234, 244)
-#define TEXT_COLOR RBG(0,0,0)
+#define TEXT_COLOR RGB(0,0,0)
 
-// Globals
-HWND hWndGameArea;
-HWND hWndTextBox;
-HBRUSH hbrLightGreen;
+
+HINSTANCE MainHInstance = NULL;
+
+UINT_PTR uTimerId = 0;
+
+HBITMAP hBitMapDinasor;
+HDC hdcDinasor;
+HBITMAP hdcDinasorOld;
+int dinasorBitMapHeight = 0;
+int dinasorBitMapWidth = 0;
+
+int dinasorX = 100;
+int dinasorY = 0;
+int dinasorJumpHeight = 0;
+int gameRunning = 1;
+
+ULONGLONG dinasorJumpStartTime = 0L;
+ULONGLONG lastGameUpdatedTime = 0L;
+
+
+// Function to attach and setup the console
+void CreateConsole()
+{
+    // 1. Allocate a new console for the process
+    if (AllocConsole())
+    {
+        // 2. Redirect stdout (used by std::cout) to the new console
+        //    "CONOUT$" is the name of the console output stream
+        FILE* fp_out;
+        freopen_s(&fp_out, "CONOUT$", "w", stdout);
+
+        // 3. Optional: Redirect stdin (used by std::cin) for input
+        //    "CONIN$" is the name of the console input stream
+        FILE* fp_in;
+        freopen_s(&fp_in, "CONIN$", "r", stdin);
+
+        // 4. Optional: Set the console window title
+        SetConsoleTitle(L"Debugging Console");
+
+        // Note: The console window will close when your main application ends,
+        // unless you explicitly wait for input or use FreeConsole().
+    }
+}
+
+// Function to close the console before exiting
+void DestroyConsole()
+{
+    // Release the console
+    FreeConsole();
+}
+
 
 // Forward declarations
 LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
-void AppendTextToTextbox(const TCHAR *newText) {
-  if (hWndTextBox == NULL) {
-    return;
-  }
-
-  // Get the current length of the text in the edit control
-  int textLength = GetWindowTextLength(hWndTextBox);
-
-  // Add a newline character if the textbox isn't empty
-  if (textLength > 0) {
-    SendMessage(hWndTextBox, EM_SETSEL, (WPARAM)textLength, (LPARAM)textLength);
-    SendMessage(hWndTextBox, EM_REPLACESEL, (WPARAM)FALSE, (LPARAM) _T("\r\n"));
-  }
-
-  // Set the selection to the end of the current text
-  SendMessage(hWndTextBox, EM_SETSEL, (WPARAM)textLength, (LPARAM)textLength);
-
-  // Append the new text
-  SendMessage(hWndTextBox, EM_REPLACESEL, (WPARAM)FALSE, (LPARAM)newText);
-}
 
 // Main entry point
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                    LPSTR lpCmdLine, int nCmdShow) {
+
+// Call this at the start of your application
+CreateConsole();
+  MainHInstance = hInstance;
   const TCHAR CLASS_NAME[] = _T("DinosaurGameClass");
   WNDCLASS wc = {0};
 
@@ -73,35 +107,49 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
   SetWindowPos(hWnd, NULL, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
                SWP_NOMOVE | SWP_NOZORDER);
 
-  // Create the text box control
-  hWndTextBox =
-      CreateWindowEx(0, _T("EDIT"), _T(""),
-                     WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE |
-                         ES_AUTOHSCROLL | ES_AUTOVSCROLL,
-                     GAME_AREA_WIDTH, 0, TEXTBOX_WIDTH, WINDOW_HEIGHT, hWnd,
-                     (HMENU)101, // Child ID
-                     hInstance, NULL);
-
-  // Set the background and text color for the textbox
-  hbrLightGreen = CreateSolidBrush(TEXTBOX_BG_COLOR); 
-
   // Show the window
   ShowWindow(hWnd, nCmdShow);
   UpdateWindow(hWnd);
 
-  // Set up the timer for the game area repaint
-  SetTimer(hWnd, 1, 1000 / 60, NULL); // 60 FPS
-
   // Message loop
   MSG msg = {0};
-  while (GetMessage(&msg, NULL, 0, 0)) {
-    TranslateMessage(&msg);
-    DispatchMessage(&msg);
+  while (gameRunning == 1) {
+      while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) {
+          if (msg.message == WM_QUIT) {
+              gameRunning = 0;
+          }
+
+          TranslateMessage(&msg);
+          DispatchMessage(&msg);
+      }
+      int gameUpdated = 0;
+      ULONGLONG currentTime = GetTickCount64();
+      if (lastGameUpdatedTime + GAME_UPDATE_FREQUENCY < currentTime) {
+          if (dinasorJumpStartTime + DINASOR_JUMP_TIME > currentTime) {
+
+              float jump = (((float)(currentTime - dinasorJumpStartTime)) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
+              dinasorJumpHeight = (int)(-jump);
+              gameUpdated = 1;
+              printf("Jump up, dinasorJumpHeight=%d\n", dinasorJumpHeight);
+          }
+          else if (dinasorJumpStartTime + 2 * DINASOR_JUMP_TIME > currentTime) {
+              float jump = (((float)(DINASOR_JUMP_TIME - (currentTime - dinasorJumpStartTime - DINASOR_JUMP_TIME))) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
+              //float jump = ((float)(dinasorJumpStartTime - currentTime) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
+              dinasorJumpHeight = (int)(-jump);
+              gameUpdated = 1;
+              printf("Jump down, dinasorJumpHeight=%d\n", dinasorJumpHeight);
+          }
+
+          if (gameUpdated == 1) {
+              printf("dinasorJumpHeight=%d\n", dinasorJumpHeight);
+              InvalidateRect(hWnd, NULL, FALSE);
+          }
+          lastGameUpdatedTime = currentTime;
+      }
   }
 
-  // Clean up
-  DeleteObject(hbrLightGreen);
-
+  // Call this before your application returns
+  DestroyConsole();
   return 0;
 }
 
@@ -109,43 +157,56 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
                             LPARAM lParam) {
   switch (uMsg) {
   case WM_CREATE: {
-    // Create a static control for the game area
-    hWndGameArea = CreateWindowEx(0, _T("STATIC"), _T(""),
-                                  WS_CHILD | WS_VISIBLE | SS_NOTIFY, 0, 0,
-                                  GAME_AREA_WIDTH, WINDOW_HEIGHT, hWnd,
-                                  (HMENU)100, GetModuleHandle(NULL), NULL);
+    hBitMapDinasor = (HBITMAP)LoadImage(MainHInstance, MAKEINTRESOURCE(IDB_BITMAP1), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+    hdcDinasor = CreateCompatibleDC(NULL);
+    hdcDinasorOld = (HBITMAP)SelectObject(hdcDinasor, hBitMapDinasor);
+    BITMAP bm;
+    GetObject(hBitMapDinasor, sizeof(bm), &bm);
+    dinasorBitMapHeight = bm.bmHeight;
+    dinasorBitMapWidth = bm.bmWidth;
+    dinasorY = GROUND_HEIGH - dinasorBitMapHeight - 1;
+
+
   } break;
 
   case WM_CTLCOLOREDIT:
   case WM_CTLCOLORSTATIC: {
     HDC hdcStatic = (HDC)wParam;
     HWND hwndCtrl = (HWND)lParam;
-    if (hwndCtrl == hWndTextBox) {
-      SetTextColor(hdcStatic, TEXT_COLOR);     // Black
-      SetBkColor(hdcStatic, TEXTBOX_BG_COLOR); 
-      return (LRESULT)hbrLightGreen;
-    }
   } break;
 
-  case WM_TIMER:
-    if (wParam == 1) {
-      // Invalidate the game area to force a repaint
-      InvalidateRect(hWndGameArea, NULL, FALSE);
-    }
-    break;
-
   case WM_PAINT: {
-    // This is where you would draw your game logic
     PAINTSTRUCT ps;
-    HDC hdc = BeginPaint(hWndGameArea, &ps);
+    HDC hdc = BeginPaint(hWnd, &ps);
 
     // Example: Drawing a rectangle on the game area
     FillRect(hdc, &ps.rcPaint, (HBRUSH)(COLOR_WINDOW + 1));
 
-    EndPaint(hWndGameArea, &ps);
+    HPEN hNewPen = CreatePen(PS_SOLID, 2, RGB(0, 0, 0)); // Solid, 2-pixel width, Red color
+    HPEN hOldPen = (HPEN)SelectObject(hdc, hNewPen);
+    // Moves the current position to (x1, y1)
+    MoveToEx(hdc, 0, GROUND_HEIGH, NULL);
+    // Draws a line from the current position (x1, y1) to (x2, y2)
+    LineTo(hdc, WINDOW_WIDTH, GROUND_HEIGH);
+
+    BOOL success = BitBlt(hdc, dinasorX, (int)(dinasorY + dinasorJumpHeight), dinasorBitMapWidth, dinasorBitMapHeight, hdcDinasor, 0, 0, SRCCOPY);
+
+    // Restore the old pen
+    SelectObject(hdc, hOldPen);
+
+    // Delete the custom pen
+    DeleteObject(hNewPen);
+
+    EndPaint(hWnd, &ps);
   } break;
 
   case WM_DESTROY:
+    // restore
+    SelectObject(hdcDinasor, hdcDinasorOld);
+    DeleteDC(hdcDinasor);
+    hdcDinasor = NULL;
+    DeleteObject(hBitMapDinasor);
+    hBitMapDinasor = NULL;
     KillTimer(hWnd, 1);
     PostQuitMessage(0);
     break;
@@ -154,27 +215,33 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     switch (wParam) {
     case VK_LEFT:
       // Handle left arrow key press
-      AppendTextToTextbox(_T("Left arrow key pressed"));
+        printf("Left arrow key pressed\n");
       break;
     case VK_RIGHT:
       // Handle right arrow key press
-      AppendTextToTextbox(_T("Right arrow key pressed"));
+        printf("Right arrow key pressed\n");
       break;
     case VK_UP:
       // Handle up arrow key press
-      AppendTextToTextbox(_T("Up arrow key pressed"));
+        printf("Up arrow key pressed\n");
       break;
     case VK_DOWN:
         // Handle down arrow key press
-      AppendTextToTextbox(_T("Down arrow key pressed"));
+        printf("Down arrow key pressed\n");
         break;
     case VK_SPACE:
       // Handle spacebar press
-      AppendTextToTextbox(_T("Spacebar pressed"));
+        printf("Spacebar pressed\n");
+        if (dinasorJumpStartTime + 2 * DINASOR_JUMP_TIME < GetTickCount64()) {
+            dinasorJumpStartTime = GetTickCount64();
+        }
+        else {
+            printf("Dinasor is jumping\n");
+        }
       break;
     case 'A': // For letter keys, the VK code is the ASCII value
       // Handle 'A' key press
-      AppendTextToTextbox(_T("'A' key pressed"));
+      printf("'A' key pressed\n");
       break;
     }
     break;

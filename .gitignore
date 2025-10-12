@@ -426,6 +426,7 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+**/*.vcxproj.filters
 Beta
 0 / 0
 used queries
