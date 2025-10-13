@@ -126,6 +126,10 @@
     <ClCompile Include="DinasourGame.c" />
   </ItemGroup>
   <ItemGroup>
+    <Image Include="resources\bitmap2.bmp" />
+    <Image Include="resources\cactus.bmp" />
+    <Image Include="resources\cactus1.bmp" />
+    <Image Include="resources\dinasor.bmp" />
     <Image Include="resources\dinasor1.bmp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
       <DeploymentContent Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</DeploymentContent>

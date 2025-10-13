@@ -6,10 +6,11 @@
 #define WINDOW_WIDTH 1224
 #define WINDOW_HEIGHT 1024
 #define GROUND_HEIGH 800
-#define DINASOR_MAX_JUMP_HEIGHT 150
-#define DINASOR_JUMP_TIME 500 // milliseconds
+#define DINASOR_MAX_JUMP_HEIGHT 300
+#define DINASOR_JUMP_TIME 1000 // milliseconds
 #define DINASOR_JUMP_STEP  3
-#define GAME_UPDATE_FREQUENCY  33
+#define GAME_UPDATE_FREQUENCY  34
+#define CACTUS_EACH_MOVE 10
 
 #define TEXT_COLOR RGB(0,0,0)
 
@@ -23,10 +24,18 @@ HDC hdcDinasor;
 HBITMAP hdcDinasorOld;
 int dinasorBitMapHeight = 0;
 int dinasorBitMapWidth = 0;
-
 int dinasorX = 100;
 int dinasorY = 0;
 int dinasorJumpHeight = 0;
+
+HBITMAP hBitMapCactus;
+HDC hdcCactus;
+HBITMAP hdcCactusOld;
+int cactusBitMapHeight = 0;
+int cactusBitMapWidth = 0;
+int cactusX = WINDOW_WIDTH;
+int cactusY = 0;
+
 int gameRunning = 1;
 
 ULONGLONG dinasorJumpStartTime = 0L;
@@ -122,28 +131,42 @@ CreateConsole();
           TranslateMessage(&msg);
           DispatchMessage(&msg);
       }
-      int gameUpdated = 0;
       ULONGLONG currentTime = GetTickCount64();
       if (lastGameUpdatedTime + GAME_UPDATE_FREQUENCY < currentTime) {
           if (dinasorJumpStartTime + DINASOR_JUMP_TIME > currentTime) {
 
               float jump = (((float)(currentTime - dinasorJumpStartTime)) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
               dinasorJumpHeight = (int)(-jump);
-              gameUpdated = 1;
               printf("Jump up, dinasorJumpHeight=%d\n", dinasorJumpHeight);
           }
           else if (dinasorJumpStartTime + 2 * DINASOR_JUMP_TIME > currentTime) {
               float jump = (((float)(DINASOR_JUMP_TIME - (currentTime - dinasorJumpStartTime - DINASOR_JUMP_TIME))) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
               //float jump = ((float)(dinasorJumpStartTime - currentTime) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
               dinasorJumpHeight = (int)(-jump);
-              gameUpdated = 1;
               printf("Jump down, dinasorJumpHeight=%d\n", dinasorJumpHeight);
           }
 
-          if (gameUpdated == 1) {
-              printf("dinasorJumpHeight=%d\n", dinasorJumpHeight);
-              InvalidateRect(hWnd, NULL, FALSE);
+          if (cactusX < -cactusBitMapWidth) {
+              cactusX = WINDOW_WIDTH + cactusBitMapWidth;
+              printf("Create a new Cactus.");
+
           }
+          else {
+              cactusX -= CACTUS_EACH_MOVE;
+          }
+
+          RECT dinasorRect = { dinasorX, dinasorY + dinasorJumpHeight, dinasorX + dinasorBitMapWidth, dinasorY + dinasorBitMapHeight + dinasorJumpHeight};
+          RECT cactusRect = { cactusX, cactusY, cactusX + cactusBitMapWidth, cactusY + cactusBitMapHeight };
+          RECT intersectRect;
+          if (IntersectRect(&intersectRect, &dinasorRect, &cactusRect)) {
+              printf("dinasorRect:{%d, %d, %d, %d}\n", dinasorRect.left, dinasorRect.top, dinasorRect.right, dinasorRect.bottom);
+              printf("cactusRect:{%d, %d, %d, %d}\n", cactusRect.left, cactusRect.top, cactusRect.right, cactusRect.bottom);
+              printf("intersectRect:{%d, %d, %d, %d}\n", intersectRect.left, intersectRect.top, intersectRect.right, intersectRect.bottom);
+              MessageBox(hWnd, L"Game Over!", L"Haha!", MB_OK);
+              gameRunning = 0;
+          }
+
+          InvalidateRect(hWnd, NULL, FALSE);
           lastGameUpdatedTime = currentTime;
       }
   }
@@ -166,6 +189,13 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     dinasorBitMapWidth = bm.bmWidth;
     dinasorY = GROUND_HEIGH - dinasorBitMapHeight - 1;
 
+    hBitMapCactus = (HBITMAP)LoadImage(MainHInstance, MAKEINTRESOURCE(IDB_BITMAP2), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+    hdcCactus = CreateCompatibleDC(NULL);
+    hdcCactusOld = (HBITMAP)SelectObject(hdcCactus, hBitMapCactus);
+    GetObject(hBitMapCactus, sizeof(bm), &bm);
+    cactusBitMapHeight = bm.bmHeight;
+    cactusBitMapWidth = bm.bmWidth;
+    cactusY = GROUND_HEIGH - cactusBitMapHeight - 1;
 
   } break;
 
@@ -183,13 +213,32 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     FillRect(hdc, &ps.rcPaint, (HBRUSH)(COLOR_WINDOW + 1));
 
     HPEN hNewPen = CreatePen(PS_SOLID, 2, RGB(0, 0, 0)); // Solid, 2-pixel width, Red color
+
+    HPEN hRectPen = CreatePen(PS_DASH, 2, RGB(128, 128, 0)); // Solid, 2-pixel width, Green color
+
     HPEN hOldPen = (HPEN)SelectObject(hdc, hNewPen);
     // Moves the current position to (x1, y1)
     MoveToEx(hdc, 0, GROUND_HEIGH, NULL);
     // Draws a line from the current position (x1, y1) to (x2, y2)
     LineTo(hdc, WINDOW_WIDTH, GROUND_HEIGH);
 
-    BOOL success = BitBlt(hdc, dinasorX, (int)(dinasorY + dinasorJumpHeight), dinasorBitMapWidth, dinasorBitMapHeight, hdcDinasor, 0, 0, SRCCOPY);
+    // Draw hero rect.
+    SelectObject(hdc, hRectPen);
+    MoveToEx(hdc, dinasorX, dinasorY + dinasorJumpHeight, NULL);
+    LineTo(hdc, dinasorX + dinasorBitMapWidth, dinasorY + dinasorJumpHeight);
+    LineTo(hdc, dinasorX + dinasorBitMapWidth, dinasorY + dinasorBitMapHeight + dinasorJumpHeight);
+    LineTo(hdc, dinasorX, dinasorY + dinasorBitMapHeight + dinasorJumpHeight);
+    LineTo(hdc, dinasorX, dinasorY + dinasorJumpHeight);
+
+    MoveToEx(hdc, cactusX, cactusY, NULL);
+    LineTo(hdc, cactusX + cactusBitMapWidth, cactusY);
+    LineTo(hdc, cactusX + cactusBitMapWidth, cactusY + cactusBitMapHeight);
+    LineTo(hdc, cactusX, cactusY + cactusBitMapHeight);
+    LineTo(hdc, cactusX, cactusY);
+
+    BitBlt(hdc, dinasorX, (int)(dinasorY + dinasorJumpHeight), dinasorBitMapWidth, dinasorBitMapHeight, hdcDinasor, 0, 0, SRCCOPY);
+
+    BitBlt(hdc, cactusX, cactusY, cactusBitMapWidth, cactusBitMapHeight, hdcCactus, 0, 0, SRCCOPY);
 
     // Restore the old pen
     SelectObject(hdc, hOldPen);
@@ -207,7 +256,12 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     hdcDinasor = NULL;
     DeleteObject(hBitMapDinasor);
     hBitMapDinasor = NULL;
-    KillTimer(hWnd, 1);
+
+    SelectObject(hdcCactus, hdcCactusOld);
+    DeleteDC(hdcCactus);
+    hdcCactus = NULL;
+    DeleteObject(hBitMapCactus);
+    hBitMapCactus = NULL;
     PostQuitMessage(0);
     break;
 
