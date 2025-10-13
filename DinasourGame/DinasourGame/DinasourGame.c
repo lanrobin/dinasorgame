@@ -6,11 +6,12 @@
 #define WINDOW_WIDTH 1224
 #define WINDOW_HEIGHT 1024
 #define GROUND_HEIGH 800
-#define DINASOR_MAX_JUMP_HEIGHT 300
-#define DINASOR_JUMP_TIME 1500 // milliseconds
-#define DINASOR_JUMP_STEP  3
+#define DINASOR_MAX_JUMP_HEIGHT 400
+#define DINASOR_JUMP_TIME 1000 // milliseconds
+#define DINASOR_JUMP_STEP  6
 #define GAME_UPDATE_FREQUENCY  34
-#define CACTUS_EACH_MOVE 10
+#define CACTUS_EACH_MOVE_SMALL 10
+#define CACTUS_EACH_MOVE_BIG   20
 
 #define TEXT_COLOR RGB(0,0,0)
 
@@ -49,6 +50,7 @@ int currentCactusBitMapHeight = 0;
 int currentCactusBitMapWidth = 0;
 int currentCactusX = WINDOW_WIDTH;
 int currentCactusY = 0;
+int currentCactusMove = 0;
 
 int gameRunning = 1;
 int cactusAppearTimes = 0;
@@ -146,6 +148,18 @@ CreateConsole();
           TranslateMessage(&msg);
           DispatchMessage(&msg);
       }
+
+      RECT dinasorRect = { dinasorX, dinasorY + dinasorJumpHeight, dinasorX + dinasorBitMapWidth, dinasorY + dinasorBitMapHeight + dinasorJumpHeight };
+      RECT cactusRect = { currentCactusX, currentCactusY, currentCactusX + currentCactusBitMapWidth, currentCactusY + currentCactusBitMapHeight };
+      RECT intersectRect;
+      if (IntersectRect(&intersectRect, &dinasorRect, &cactusRect)) {
+          printf("dinasorRect:{%d, %d, %d, %d}\n", dinasorRect.left, dinasorRect.top, dinasorRect.right, dinasorRect.bottom);
+          printf("cactusRect:{%d, %d, %d, %d}\n", cactusRect.left, cactusRect.top, cactusRect.right, cactusRect.bottom);
+          printf("intersectRect:{%d, %d, %d, %d}\n", intersectRect.left, intersectRect.top, intersectRect.right, intersectRect.bottom);
+          MessageBox(hWnd, L"Game Over!", L"Haha!", MB_OK);
+          gameRunning = 0;
+      }
+
       ULONGLONG currentTime = GetTickCount64();
       if (lastGameUpdatedTime + GAME_UPDATE_FREQUENCY < currentTime) {
           if (dinasorJumpStartTime + DINASOR_JUMP_TIME > currentTime) {
@@ -160,11 +174,14 @@ CreateConsole();
               dinasorJumpHeight = (int)(-jump);
               //printf("Jump down, dinasorJumpHeight=%d\n", dinasorJumpHeight);
           }
+          else {
+              dinasorJumpHeight = 0;
+          }
 
-          if (currentCactusX < -cactusBitMapWidth) {
+          if (currentCactusX < -currentCactusBitMapWidth) {
               currentCactusX = WINDOW_WIDTH + cactusBitMapWidth;
               cactusAppearTimes++;
-              printf("Create a new Cactus. You passed %d.CONGRATUALATIONS!!!!", cactusAppearTimes);
+              printf("Create a new Cactus. You passed %d.CONGRATUALATIONS!!!!\n", cactusAppearTimes);
 
               if (cactusAppearTimes % 3 == 0) {
                   currentHdcCactus = hdcCactus2;
@@ -172,6 +189,7 @@ CreateConsole();
                   currentCactusY = cactusY2;
                   currentCactusBitMapHeight = cactusBitMapHeight2;
                   currentCactusBitMapWidth = cactusBitMapWidth2;
+                  currentCactusMove = CACTUS_EACH_MOVE_BIG;
               }
               else {
                   currentHdcCactus = hdcCactus;
@@ -179,21 +197,11 @@ CreateConsole();
                   currentCactusY = cactusY;
                   currentCactusBitMapHeight = cactusBitMapHeight;
                   currentCactusBitMapWidth = cactusBitMapWidth;
+                  currentCactusMove = CACTUS_EACH_MOVE_SMALL;
               }
           }
           else {
-              currentCactusX -= CACTUS_EACH_MOVE;
-          }
-
-          RECT dinasorRect = { dinasorX, dinasorY + dinasorJumpHeight, dinasorX + dinasorBitMapWidth, dinasorY + dinasorBitMapHeight + dinasorJumpHeight};
-          RECT cactusRect = { currentCactusX, currentCactusY, currentCactusX + currentCactusBitMapWidth, currentCactusY + currentCactusBitMapHeight };
-          RECT intersectRect;
-          if (IntersectRect(&intersectRect, &dinasorRect, &cactusRect)) {
-              printf("dinasorRect:{%d, %d, %d, %d}\n", dinasorRect.left, dinasorRect.top, dinasorRect.right, dinasorRect.bottom);
-              printf("cactusRect:{%d, %d, %d, %d}\n", cactusRect.left, cactusRect.top, cactusRect.right, cactusRect.bottom);
-              printf("intersectRect:{%d, %d, %d, %d}\n", intersectRect.left, intersectRect.top, intersectRect.right, intersectRect.bottom);
-              MessageBox(hWnd, L"Game Over!", L"Haha!", MB_OK);
-              gameRunning = 0;
+              currentCactusX -= currentCactusMove;
           }
 
           InvalidateRect(hWnd, NULL, FALSE);
@@ -241,6 +249,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     currentCactusBitMapWidth = cactusBitMapWidth;
     currentCactusX = cactusX;
     currentCactusY = cactusY;
+    currentCactusMove = CACTUS_EACH_MOVE_SMALL;
 
   } break;
 
@@ -266,7 +275,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     MoveToEx(hdc, 0, GROUND_HEIGH, NULL);
     // Draws a line from the current position (x1, y1) to (x2, y2)
     LineTo(hdc, WINDOW_WIDTH, GROUND_HEIGH);
-
+    
     // Draw hero rect.
     SelectObject(hdc, hRectPen);
     MoveToEx(hdc, dinasorX, dinasorY + dinasorJumpHeight, NULL);
@@ -280,7 +289,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     LineTo(hdc, currentCactusX + currentCactusBitMapWidth, currentCactusY + currentCactusBitMapHeight);
     LineTo(hdc, currentCactusX, currentCactusY + currentCactusBitMapHeight);
     LineTo(hdc, currentCactusX, currentCactusY - 1);
-
+   
     BitBlt(hdc, dinasorX, (int)(dinasorY + dinasorJumpHeight), dinasorBitMapWidth, dinasorBitMapHeight, hdcDinasor, 0, 0, SRCCOPY);
 
     BitBlt(hdc, currentCactusX, currentCactusY, currentCactusBitMapWidth, currentCactusBitMapHeight, currentHdcCactus, 0, 0, SRCCOPY);
@@ -336,12 +345,12 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
         break;
     case VK_SPACE:
       // Handle spacebar press
-        printf("Spacebar pressed\n");
+        //printf("Spacebar pressed\n");
         if (dinasorJumpStartTime + 2 * DINASOR_JUMP_TIME < GetTickCount64()) {
             dinasorJumpStartTime = GetTickCount64();
         }
         else {
-            printf("Dinasor is jumping\n");
+            //printf("Dinasor is jumping\n");
         }
       break;
     case 'A': // For letter keys, the VK code is the ASCII value
