@@ -7,7 +7,7 @@
 #define WINDOW_HEIGHT 1024
 #define GROUND_HEIGH 800
 #define DINASOR_MAX_JUMP_HEIGHT 300
-#define DINASOR_JUMP_TIME 1000 // milliseconds
+#define DINASOR_JUMP_TIME 1500 // milliseconds
 #define DINASOR_JUMP_STEP  3
 #define GAME_UPDATE_FREQUENCY  34
 #define CACTUS_EACH_MOVE 10
@@ -36,7 +36,22 @@ int cactusBitMapWidth = 0;
 int cactusX = WINDOW_WIDTH;
 int cactusY = 0;
 
+HBITMAP hBitMapCactus2;
+HDC hdcCactus2;
+HBITMAP hdcCactusOld2;
+int cactusBitMapHeight2 = 0;
+int cactusBitMapWidth2 = 0;
+int cactusX2 = WINDOW_WIDTH;
+int cactusY2 = 0;
+
+HDC currentHdcCactus;
+int currentCactusBitMapHeight = 0;
+int currentCactusBitMapWidth = 0;
+int currentCactusX = WINDOW_WIDTH;
+int currentCactusY = 0;
+
 int gameRunning = 1;
+int cactusAppearTimes = 0;
 
 ULONGLONG dinasorJumpStartTime = 0L;
 ULONGLONG lastGameUpdatedTime = 0L;
@@ -137,26 +152,41 @@ CreateConsole();
 
               float jump = (((float)(currentTime - dinasorJumpStartTime)) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
               dinasorJumpHeight = (int)(-jump);
-              printf("Jump up, dinasorJumpHeight=%d\n", dinasorJumpHeight);
+              //printf("Jump up, dinasorJumpHeight=%d\n", dinasorJumpHeight);
           }
           else if (dinasorJumpStartTime + 2 * DINASOR_JUMP_TIME > currentTime) {
               float jump = (((float)(DINASOR_JUMP_TIME - (currentTime - dinasorJumpStartTime - DINASOR_JUMP_TIME))) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
               //float jump = ((float)(dinasorJumpStartTime - currentTime) / DINASOR_JUMP_TIME) * DINASOR_MAX_JUMP_HEIGHT;
               dinasorJumpHeight = (int)(-jump);
-              printf("Jump down, dinasorJumpHeight=%d\n", dinasorJumpHeight);
+              //printf("Jump down, dinasorJumpHeight=%d\n", dinasorJumpHeight);
           }
 
-          if (cactusX < -cactusBitMapWidth) {
-              cactusX = WINDOW_WIDTH + cactusBitMapWidth;
-              printf("Create a new Cactus.");
+          if (currentCactusX < -cactusBitMapWidth) {
+              currentCactusX = WINDOW_WIDTH + cactusBitMapWidth;
+              cactusAppearTimes++;
+              printf("Create a new Cactus. You passed %d.CONGRATUALATIONS!!!!", cactusAppearTimes);
 
+              if (cactusAppearTimes % 3 == 0) {
+                  currentHdcCactus = hdcCactus2;
+                  currentCactusX = cactusX2;
+                  currentCactusY = cactusY2;
+                  currentCactusBitMapHeight = cactusBitMapHeight2;
+                  currentCactusBitMapWidth = cactusBitMapWidth2;
+              }
+              else {
+                  currentHdcCactus = hdcCactus;
+                  currentCactusX = cactusX;
+                  currentCactusY = cactusY;
+                  currentCactusBitMapHeight = cactusBitMapHeight;
+                  currentCactusBitMapWidth = cactusBitMapWidth;
+              }
           }
           else {
-              cactusX -= CACTUS_EACH_MOVE;
+              currentCactusX -= CACTUS_EACH_MOVE;
           }
 
           RECT dinasorRect = { dinasorX, dinasorY + dinasorJumpHeight, dinasorX + dinasorBitMapWidth, dinasorY + dinasorBitMapHeight + dinasorJumpHeight};
-          RECT cactusRect = { cactusX, cactusY, cactusX + cactusBitMapWidth, cactusY + cactusBitMapHeight };
+          RECT cactusRect = { currentCactusX, currentCactusY, currentCactusX + currentCactusBitMapWidth, currentCactusY + currentCactusBitMapHeight };
           RECT intersectRect;
           if (IntersectRect(&intersectRect, &dinasorRect, &cactusRect)) {
               printf("dinasorRect:{%d, %d, %d, %d}\n", dinasorRect.left, dinasorRect.top, dinasorRect.right, dinasorRect.bottom);
@@ -197,6 +227,21 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     cactusBitMapWidth = bm.bmWidth;
     cactusY = GROUND_HEIGH - cactusBitMapHeight - 1;
 
+    hBitMapCactus2 = (HBITMAP)LoadImage(MainHInstance, MAKEINTRESOURCE(IDB_BITMAP3), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+    hdcCactus2 = CreateCompatibleDC(NULL);
+    hdcCactusOld2 = (HBITMAP)SelectObject(hdcCactus2, hBitMapCactus2);
+    GetObject(hBitMapCactus2, sizeof(bm), &bm);
+    cactusBitMapHeight2 = bm.bmHeight;
+    cactusBitMapWidth2 = bm.bmWidth;
+    cactusY2 = GROUND_HEIGH - cactusBitMapHeight2 - 1;
+
+    // We initially let cactus1 coming.
+    currentHdcCactus = hdcCactus;
+    currentCactusBitMapHeight = cactusBitMapHeight;
+    currentCactusBitMapWidth = cactusBitMapWidth;
+    currentCactusX = cactusX;
+    currentCactusY = cactusY;
+
   } break;
 
   case WM_CTLCOLOREDIT:
@@ -228,17 +273,17 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     LineTo(hdc, dinasorX + dinasorBitMapWidth, dinasorY + dinasorJumpHeight);
     LineTo(hdc, dinasorX + dinasorBitMapWidth, dinasorY + dinasorBitMapHeight + dinasorJumpHeight);
     LineTo(hdc, dinasorX, dinasorY + dinasorBitMapHeight + dinasorJumpHeight);
-    LineTo(hdc, dinasorX, dinasorY + dinasorJumpHeight);
+    LineTo(hdc, dinasorX, dinasorY + dinasorJumpHeight - 1);
 
-    MoveToEx(hdc, cactusX, cactusY, NULL);
-    LineTo(hdc, cactusX + cactusBitMapWidth, cactusY);
-    LineTo(hdc, cactusX + cactusBitMapWidth, cactusY + cactusBitMapHeight);
-    LineTo(hdc, cactusX, cactusY + cactusBitMapHeight);
-    LineTo(hdc, cactusX, cactusY);
+    MoveToEx(hdc, currentCactusX, currentCactusY, NULL);
+    LineTo(hdc, currentCactusX + currentCactusBitMapWidth, currentCactusY);
+    LineTo(hdc, currentCactusX + currentCactusBitMapWidth, currentCactusY + currentCactusBitMapHeight);
+    LineTo(hdc, currentCactusX, currentCactusY + currentCactusBitMapHeight);
+    LineTo(hdc, currentCactusX, currentCactusY - 1);
 
     BitBlt(hdc, dinasorX, (int)(dinasorY + dinasorJumpHeight), dinasorBitMapWidth, dinasorBitMapHeight, hdcDinasor, 0, 0, SRCCOPY);
 
-    BitBlt(hdc, cactusX, cactusY, cactusBitMapWidth, cactusBitMapHeight, hdcCactus, 0, 0, SRCCOPY);
+    BitBlt(hdc, currentCactusX, currentCactusY, currentCactusBitMapWidth, currentCactusBitMapHeight, currentHdcCactus, 0, 0, SRCCOPY);
 
     // Restore the old pen
     SelectObject(hdc, hOldPen);
@@ -262,6 +307,12 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT uMsg, WPARAM wParam,
     hdcCactus = NULL;
     DeleteObject(hBitMapCactus);
     hBitMapCactus = NULL;
+
+    SelectObject(hdcCactus2, hdcCactusOld2);
+    DeleteDC(hdcCactus2);
+    hdcCactus2 = NULL;
+    DeleteObject(hBitMapCactus2);
+    hBitMapCactus2 = NULL;
     PostQuitMessage(0);
     break;
 
